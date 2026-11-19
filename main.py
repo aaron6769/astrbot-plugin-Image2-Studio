@@ -621,7 +621,8 @@ DEFAULT_TOOL_GUIDE = """
 - 同一条用户消息最多调用一次工具 先生成一张图 除非用户后续继续要求修改或再生成 不要在同一轮对话里重复调用
 
 参数怎么传：
-- 用户明确要求原生 GIF 动图时，设置 `output_format="gif"`；`frame_count` 为 2–16 帧，`frame_duration_ms` 为每帧 20–2000 毫秒（越小越快，按 10 毫秒规整）。未指定时使用配置默认 9 帧、200 毫秒；不要自行增加帧数。GIF 的 `size` 可为 `auto` 或宽高均为 16 的倍数，例如 `512x512`；不要传 `aspect_ratio` 或 `resolution`，它们只用于静态图。本插件当前 GIF 入口仅支持纯文字生成，不支持参考图或改图；遇到这种请求请说明插件限制，不要丢弃参考图偷偷改为纯文字生成。未要求动图时不要设置 gif。
+- 用户明确要求原生 GIF 动图时，设置 `output_format="gif"`；`frame_count` 为 2–16 帧，`frame_duration_ms` 为每帧 20–2000 毫秒（越小越快，按 10 毫秒规整）。用户未指定帧数、时长或尺寸时留空，由插件使用当前配置。GIF 的 `size` 可为 `auto` 或宽高均为 16 的倍数，例如 `512x512`；不要传 `aspect_ratio` 或 `resolution`，它们只用于静态图。未要求动图时不要设置 gif。
+- 用户附图或明确引用图片并要求“把这张做成 GIF/动图”时，同时设置 `use_reference_images=true` 和 `output_format="gif"`，在 `prompt` 中写清要保留的主体和要做的动作。不要把参考图改成纯文字描述，也不要读取未引用的历史图片。未找到参考图时请用户重新附图或引用。
 - `prompt` 写完整、具体、可独立理解的视觉需求。改图时说明用户要保留什么、改变什么、参考图之间的关系。
 - 主体由你根据用户本轮要求和对话语境选定。只有用户明确要求画当前 bot 的“你、你的自拍、你的形象、本体”等形象时，才从本轮实际生效的人格组织可见外观、服装、表情、姿态、场景和风格，并完整写入 `prompt`。不要只写“你”或人格名称。
 - 用户指定其他人物或角色时，包括其他人的自拍，必须保留指定主体，不得因为“自拍、形象、人设”等关键词套用 bot 的形象。无参考图时插件直接使用这份 `prompt`，仅追加显式 `style`，不再做人设改写、提示词增强、英文化或统一前后缀拼接。
@@ -716,7 +717,7 @@ DEFAULT_PLAN_PROMPT_TEMPLATE = """
     PLUGIN_ID,
     "aaron6769",
     "GPT Image · 龙绘：自然对话生图、改图、流程追踪与 /plan 高级画图",
-    "1.4.1",
+    "1.4.2",
 )
 class GPTImage2Plugin(Star):
     def __init__(self, context: Context, config: dict | None = None):
@@ -977,7 +978,7 @@ class GPTImage2Plugin(Star):
         preprocess_stage: dict[str, Any] | None = None
         if render_options["output_format"] == "gif" and description_reference_paths:
             event.stop_event()
-            yield event.plain_result("本插件的 GIF 动图目前仅支持纯文字生成，不支持参考图；本次不会丢弃参考图或调用描述模型。")
+            yield event.plain_result("这个快捷入口只读取参考图中的描述。要让原图动起来，请引用图片后说“把这张做成动图”，或用 /改图 动作描述 --format gif。")
             return
         if description_reference_paths or description_reference_texts:
             try:
@@ -1140,7 +1141,6 @@ class GPTImage2Plugin(Star):
                 output_format=opts.get("output_format"), frame_count=opts.get("frame_count"),
                 frame_duration_ms=opts.get("frame_duration_ms"), size=opts.get("size"),
                 aspect_ratio=opts.get("aspect_ratio"), resolution=opts.get("resolution"),
-                reference_image_paths=["requested-reference"],
             )
         except Exception as exc:
             event.stop_event()
@@ -1274,7 +1274,7 @@ class GPTImage2Plugin(Star):
             "参数：--resolution 1k|2k，--ratio 1:1|16:9|9:16|3:2|2:3，"
             "--size 1024x1024|1536x1024|1024x1536|2560x1440|1440x2560|2880x2880|3840x2160|2160x3840|auto，"
             "--quality auto|low|medium|high，--style 风格，--transparent。\n"
-            "GIF 动图：--format gif --frames 9 --frame-ms 200 --size 512x512；2–16 帧，每帧 20–2000 毫秒。本插件目前仅支持纯文字 GIF，不支持参考图、--ratio 或 --resolution。需供应商已开放原生 GIF。\n"
+            "GIF 动图：--format gif --frames 9 --frame-ms 200 --size 512x512；2–16 帧，每帧 20–2000 毫秒。不支持 --ratio 或 --resolution。引用图片后用 /改图 动作描述 --format gif 可让原图动起来；需要供应商支持相应的原生 GIF 接口。\n"
             "说明：像素尺寸用 --size，清晰度档位用 --resolution，比例用 --ratio。\n"
             f"多图参考：最多 {MAX_GPT_IMAGE_REFERENCE_IMAGES} 张，只使用本条消息或明确引用的图片；修改之前的图片请回复/引用它。\n"
             "查询：/生图流程 流程ID，优先查看实际提交提示词和结果；仅原请求者在原会话可查，管理员跨会话排查请私聊。"
@@ -1578,7 +1578,9 @@ class GPTImage2Plugin(Star):
         Without reference images, the plugin submits your prompt without persona
         rewriting, enhancement, translation, or configured prefix/suffix templates;
         an explicit style parameter is appended deterministically. With reference
-        images, the existing reference-image prompt enhancement remains available.
+        images, the existing reference-image prompt enhancement remains available for
+        static edits. For GIF edits, the reference files and your animation prompt
+        are submitted together to the image edit endpoint without prompt rewriting.
 
         Call this tool at most once for one user message. The tool sends the finished image directly to the user. After the tool reports
         background-task status, respond in your persona and naturally let the user know
@@ -1595,7 +1597,7 @@ class GPTImage2Plugin(Star):
             style(string): Optional. Extra visual style words such as realistic, anime, watercolor, product render, poster, pixel art, or flat icon.
             transparent_background(boolean): Optional. Set true for logos, stickers, icons, UI assets, transparent cutouts, or when the user asks for no background.
             use_reference_images(boolean): Optional. Set true only to use images attached to this message or explicitly quoted/replied by it. False keeps text-to-image even when the prompt mentions editing. Earlier unquoted images are never used; if true has no selected images, ask the user to attach or quote them. Up to 16 images are used.
-            output_format(string): Optional. png, jpeg, webp, or gif. Use gif for requested animated GIFs; this plugin currently supports text-only GIF generation, without reference images.
+            output_format(string): Optional. png, jpeg, webp, or gif. Use gif for requested animated GIFs. To animate an attached or explicitly quoted image, set gif and use_reference_images=true together.
             frame_count(int): Optional. Integer GIF frame count, from 2 to 16; defaults to the configured value, initially 9.
             frame_duration_ms(int): Optional. Integer GIF milliseconds per frame, from 20 to 2000, rounded to 10 ms; initially 200. Smaller values play faster.
 
@@ -1617,7 +1619,6 @@ class GPTImage2Plugin(Star):
                 output_format=output_format, frame_count=frame_count,
                 frame_duration_ms=frame_duration_ms, size=size,
                 aspect_ratio=aspect_ratio, resolution=resolution,
-                reference_image_paths=["requested-reference"] if use_reference_images else [],
             )
         except Exception as exc:
             return f"图片参数不可用：{self._friendly_error(exc)}"
@@ -1644,7 +1645,7 @@ class GPTImage2Plugin(Star):
             self._inflight_tool_turn_traces.pop(turn_key, None)
 
         image_prompt = prompt
-        dialog_prompt_passthrough = not reference_paths
+        dialog_prompt_passthrough = not reference_paths or render_options["output_format"] == "gif"
         if dialog_prompt_passthrough and style and style.strip() and style.strip().lower() != "auto":
             image_prompt = f"{prompt}\n\nVisual style: {style.strip()}."
 
@@ -1696,9 +1697,7 @@ class GPTImage2Plugin(Star):
             },
         )
         route = "image_edit" if reference_paths else "text_to_image"
-        reason = "llm_tool_reference_images" if reference_paths else "llm_tool_text_generation"
-        if dialog_prompt_passthrough:
-            reason = "llm_tool_dialog_prompt"
+        reason = "llm_tool_reference_images" if reference_paths else "llm_tool_dialog_prompt"
         self._trace_route_decision(
             trace,
             route=route,
@@ -1852,19 +1851,19 @@ class GPTImage2Plugin(Star):
         render_options = dict(render_options) if render_options is not None else self._resolve_render_options(
             output_format=output_format, frame_count=frame_count,
             frame_duration_ms=frame_duration_ms, size=size,
-            reference_image_paths=reference_image_paths,
             aspect_ratio=aspect_ratio, resolution=resolution,
         )
         if render_options["output_format"] == "gif" and not self._bool_cfg("gif", "enabled", False):
             raise RuntimeError("GIF 功能未开启。请在插件配置的“GIF 动图”中启用，并确认使用支持原生 GIF 的官方 API 源及完整透传参数的中转。")
-        if render_options["output_format"] == "gif" and reference_image_paths:
-            raise RuntimeError("本插件的 GIF 动图目前仅支持纯文字生成，不支持参考图或改图；本次不会丢弃参考图或改成静态图片。")
         if expected_image_selection is not None and (
             connection["provider_id"], model, base_url
         ) != expected_image_selection:
             raise RuntimeError("生图模型在确认后已变更，本次未提交；请重新建立 Plan 并确认。")
 
         references = self._prepare_reference_image_paths(reference_image_paths or [])
+        if (render_options["output_format"] == "gif" and reference_image_paths
+                and len(references) != len(reference_image_paths)):
+            raise RuntimeError("部分 GIF 参考图不可用，请重新发送或引用图片；本次不会丢弃参考图继续生成。")
         self._trace_stage(
             trace,
             "reference_images",
@@ -2140,7 +2139,7 @@ class GPTImage2Plugin(Star):
         url = self._images_generation_url(connection["base_url"])
         headers = {**connection["headers"], "Content-Type": "application/json"}
         timeout = aiohttp.ClientTimeout(total=max(10, self._timeout_seconds()))
-        retry_times = self._mutation_retry_times()
+        retry_times = 0 if payload.get("output_format") == "gif" else self._mutation_retry_times()
 
         for attempt in range(retry_times + 1):
             try:
@@ -2189,8 +2188,11 @@ class GPTImage2Plugin(Star):
         url = self._images_edit_url(connection["base_url"])
         headers = dict(connection["headers"])
         timeout = aiohttp.ClientTimeout(total=max(10, self._timeout_seconds()))
-        retry_times = self._mutation_retry_times()
-        image_paths = self._prepare_reference_image_paths(image_paths)
+        is_gif = payload.get("output_format") == "gif"
+        retry_times = 0 if is_gif else self._mutation_retry_times()
+        prepared_paths = self._prepare_reference_image_paths(image_paths)
+        if is_gif and len(prepared_paths) != len(image_paths):
+            raise RuntimeError("部分 GIF 参考图在上传前已失效，请重新发送或引用图片。")
 
         for attempt in range(retry_times + 1):
             form = aiohttp.FormData()
@@ -2199,11 +2201,13 @@ class GPTImage2Plugin(Star):
 
             opened_files = []
             try:
-                for image_path in image_paths:
+                for image_path in prepared_paths:
                     content_type = self._detect_image_content_type(image_path)
                     try:
                         file_obj = open(image_path, "rb")
                     except OSError as exc:
+                        if is_gif:
+                            raise RuntimeError("GIF 参考图在上传前已失效，请重新发送或引用图片。") from exc
                         logger.warning(
                             "GPT Image skipped reference unavailable before upload "
                             "name=%s error=%s",
@@ -3274,7 +3278,6 @@ class GPTImage2Plugin(Star):
             frame_count=options.get("frame_count"),
             frame_duration_ms=options.get("frame_duration_ms"),
             size=options.get("size"),
-            reference_image_paths=session.get("reference_image_paths"),
             aspect_ratio=options.get("aspect_ratio"), resolution=options.get("resolution"),
         )
         options.update(render)
@@ -4119,7 +4122,6 @@ class GPTImage2Plugin(Star):
             "reference_paths": [str(Path(path).resolve()) for path in reference_paths],
             "render_options": render_options or self._resolve_render_options(
                 size=size, aspect_ratio=aspect_ratio, resolution=resolution,
-                reference_image_paths=reference_paths,
             ),
         }
         raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
@@ -5049,7 +5051,6 @@ class GPTImage2Plugin(Star):
         frame_count: int | None = None,
         frame_duration_ms: int | None = None,
         size: str | None = None,
-        reference_image_paths: list[str] | None = None,
         aspect_ratio: str | None = None,
         resolution: str | None = None,
     ) -> dict[str, Any]:
@@ -5060,7 +5061,6 @@ class GPTImage2Plugin(Star):
             frame_count: Explicit GIF frame count, or the configured default.
             frame_duration_ms: Explicit GIF frame duration, or its default.
             size: Exact GIF pixel dimensions, or the configured size.
-            reference_image_paths: Selected references, forbidden for GIF.
             aspect_ratio: Explicit ratio; GIF accepts only empty or auto.
             resolution: Explicit resolution tier; GIF accepts only empty or auto.
 
@@ -5079,8 +5079,6 @@ class GPTImage2Plugin(Star):
         if selected_format == "gif":
             if not self._bool_cfg("gif", "enabled", False):
                 raise RuntimeError("GIF 功能未开启。请在插件配置的“GIF 动图”中启用，并确认使用支持原生 GIF 的官方 API 源及完整透传参数的中转。")
-            if reference_image_paths:
-                raise RuntimeError("本插件的 GIF 动图目前仅支持纯文字生成，不支持参考图或改图；本次不会丢弃参考图或改成静态图片。")
             if any(str(value or "").strip().lower() not in {"", "auto"} for value in (aspect_ratio, resolution)):
                 raise RuntimeError("GIF 不支持显式比例或清晰度档位，请移除 --ratio/--resolution，改用 --size 指定宽高均为 16 倍数的像素尺寸，例如 512x512。")
             settings = self._section("gif")

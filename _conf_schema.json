@@ -33,9 +33,9 @@
   },
   "gif": {
     "description": "GIF 动图", "type": "object", "obvious_hint": true,
-    "hint": "仅限已开放 GIF 能力的官方 API 源（含完整透传的中转）。网页逆向源未必支持原生动画，模型名相同不代表可用；中转还必须保留 output_format、frame_count 和 frame_duration_ms，否则会报错或丢失帧设置。",
+    "hint": "仅限已开放 GIF 能力的官方 API 源（含完整透传的中转）。网页逆向源未必支持原生动画，模型名相同不代表可用。中转必须保留 GIF 格式、帧数和每帧时长；引用图生成动图还需要支持原生 GIF 改图。",
     "items": {
-      "enabled": {"description": "启用 GIF 功能", "type": "bool", "default": false, "hint": "默认关闭。确认官方 API 源和中转支持后再开；开启不改变 PNG 默认格式。目前仅支持文字生成 GIF，不支持参考图改动图。"},
+      "enabled": {"description": "启用 GIF 功能", "type": "bool", "default": false, "hint": "默认关闭，开启不改变 PNG 默认格式。支持文字生成 GIF，也可以附图或引用图片后说“把这张做成动图”。"},
       "frame_count": {"description": "默认帧数", "type": "int", "default": 9, "condition": {"enabled": true},
         "options": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
         "labels": ["2 帧", "3 帧", "4 帧 · 快速测试", "5 帧", "6 帧", "7 帧", "8 帧", "9 帧（推荐）", "10 帧", "11 帧", "12 帧", "13 帧", "14 帧", "15 帧", "16 帧"],

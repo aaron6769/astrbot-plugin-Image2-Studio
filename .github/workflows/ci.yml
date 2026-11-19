@@ -22,5 +22,11 @@ jobs:
       - name: Validate plugin configuration JSON
         run: python3 -m json.tool _conf_schema.json > /dev/null
 
-      - name: Validate public release contracts
-        run: python3 -m unittest discover -s tests -v
+      - name: Install dependencies in an isolated environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/longhui-tests"
+          "$RUNNER_TEMP/longhui-tests/bin/python" -m pip install -r requirements.txt
+
+      - name: Validate public release contracts and GIF behavior
+        run: |
+          "$RUNNER_TEMP/longhui-tests/bin/python" -m unittest discover -s tests -v
